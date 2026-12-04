@@ -22,6 +22,9 @@ button{cursor:pointer}
 .btn.p:hover{filter:brightness(1.1)}.btn.d{color:var(--ko);border-color:var(--ko)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .field{margin:18px 0}.field>label,.field>.lb{display:block;font-weight:600;margin-bottom:6px}
+input[type=search]{width:100%;padding:10px;border:1px solid var(--bd);border-radius:var(--r);background:var(--sf);min-height:44px}
+.sel{max-height:280px;overflow:auto;border:1px solid var(--bd);border-radius:var(--r);padding:6px 10px;margin-top:8px;background:var(--sf2)}
+.sel div{padding:5px 0;border-bottom:1px solid var(--bd);overflow-wrap:anywhere}.sel div:last-child{border:0}
 input[type=number]{width:96px;padding:8px;border:1px solid var(--bd);border-radius:var(--r);background:var(--sf)}
 input[type=range]{width:100%;accent-color:var(--pr);height:32px}
 .chk{display:flex;gap:10px;align-items:flex-start;min-height:32px}.chk input{width:20px;height:20px;margin-top:3px;accent-color:var(--pr)}
@@ -78,10 +81,13 @@ function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor
 function pickRandom(pool,n){return shuffle(pool).slice(0,n)}
 const mmss=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=v=>String(v).padStart(2,'0');return (h?h+':':'')+p(m)+':'+p(x)};
 
-let cfg={n:90,reserva:true,timer:false,mpq:1};
+let cfg={n:90,reserva:true,timer:false,mpq:1,q:'',qo:true};
+const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+BANK.forEach(q=>{q._e=norm(q.enunciado);q._s=norm(q.enunciado+' '+Object.values(q.opciones).join(' '))});
+function matches(q,c){const ts=norm(c.q||'').split(/\s+/).filter(Boolean);const h=c.qo?q._s:q._e;return ts.every(x=>h.includes(x))}
 let E=null,timerId=null,last=0,rf='todas';
 
-function poolOf(c){return BANK.filter(q=>c.reserva||q.origen==='principal')}
+function poolOf(c){return BANK.filter(q=>(c.reserva||q.origen==='principal')&&matches(q,c))}
 function newExam(ids,c){
   E={ids,ans:{},marks:{},cur:0,elapsed:0,limit:c.timer?Math.round(ids.length*c.mpq*60):0,done:false,cfg:{...c}};
   startTimer();saveExam();showExam();
@@ -105,7 +111,7 @@ function showConfig(){
   clearInterval(timerId);
   const saved=store.get(KEY_EX);const hist=store.get(KEY_HI)||[];
   const total=BANK.length,np=BANK.filter(q=>q.origen==='principal').length;
-  const max=cfg.reserva?total:np;cfg.n=Math.min(Math.max(1,cfg.n),max);
+  const max=Math.max(poolOf(cfg).length,1);cfg.n=Math.min(Math.max(1,cfg.n),max);
   $('#app').innerHTML=`
   <h1>Simulador de exámenes tipo test</h1>
   <p class="mu">Técnico/a Titulado/a Medio en Informática · Servicio Canario de la Salud (A2) · ${total} preguntas (${np} principales + ${total-np} de reserva)</p>
@@ -113,9 +119,14 @@ function showConfig(){
    <div class="row" style="margin-top:8px"><button class="btn p" id="resume">Retomar examen</button><button class="btn" id="discard">Descartar</button></div></div>`:''}
   <div class="card">
    <h2>Configurar examen</h2>
+   <div class="field"><label for="qs">Filtrar preguntas por texto (opcional)</label>
+    <input type="search" id="qs" value="${esc(cfg.q)}" placeholder="p. ej. ISO 27001, SQL, Ley 39/2015, HTML" autocomplete="off">
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="qo" ${cfg.qo?'checked':''}><span>Buscar también en las opciones de respuesta</span></label>
+    <p class="mu sm" style="margin:4px 0 0">Varias palabras: deben aparecer todas. No distingue mayúsculas ni tildes. El examen se genera solo con las preguntas seleccionadas.</p>
+    <div id="sres" aria-live="polite"></div></div>
    <div class="field"><label for="nn">Número de preguntas (1–<span id="mx">${max}</span>)</label>
     <div class="row"><input type="number" id="nn" min="1" max="${max}" value="${cfg.n}"><input type="range" id="nr" min="1" max="${max}" value="${cfg.n}" aria-label="Número de preguntas" style="flex:1;min-width:160px"></div>
-    <div class="row" style="margin-top:8px">${[10,30,60,90].map(v=>`<button class="btn q" data-n="${v}">${v}</button>`).join('')}<button class="btn q" data-n="${max}">Todas (${max})</button></div></div>
+    <div class="row" style="margin-top:8px">${[10,30,60,90].map(v=>`<button class="btn q" data-n="${v}">${v}</button>`).join('')}<button class="btn q" id="all" data-n="${max}">Todas (${max})</button></div></div>
    <div class="field"><label class="chk"><input type="checkbox" id="rs" ${cfg.reserva?'checked':''}><span>Incluir preguntas de reserva</span></label></div>
    <div class="field"><span class="lb">Cronómetro</span>
     <label class="chk"><input type="radio" name="tm" value="0" ${!cfg.timer?'checked':''}><span>Sin límite de tiempo</span></label>
@@ -132,8 +143,23 @@ function showConfig(){
   document.querySelectorAll('.q').forEach(b=>b.onclick=()=>{nn.value=b.dataset.n;setN(b.dataset.n)});
   $('#rs').onchange=e=>{cfg.reserva=e.target.checked;showConfig()};
   document.querySelectorAll('[name=tm]').forEach(r=>r.onchange=()=>{cfg.timer=r.value==='1'&&r.checked});
-  $('#mq').oninput=tt;$('#mq').onfocus=()=>{document.querySelector('[name=tm][value="1"]').checked=true;cfg.timer=true};tt();
-  $('#go').onclick=()=>{setN(nn.value);cfg.timer=document.querySelector('[name=tm][value="1"]').checked;tt();
+  $('#mq').oninput=tt;$('#mq').onfocus=()=>{document.querySelector('[name=tm][value="1"]').checked=true;cfg.timer=true};
+  let shown=20;
+  const refresh=reset=>{
+    if(reset)shown=20;
+    const pool=poolOf(cfg),m=pool.length,hasQ=cfg.q.trim().length>0;
+    nn.max=nr.max=Math.max(m,1);$('#mx').textContent=m;
+    cfg.n=Math.min(Math.max(1,cfg.n),Math.max(m,1));nr.value=cfg.n;if(document.activeElement!==nn)nn.value=cfg.n;
+    const all=$('#all');all.textContent='Todas ('+m+')';all.dataset.n=m;all.disabled=!m;$('#go').disabled=!m;tt();
+    $('#sres').innerHTML=m?`<p style="margin:8px 0 0"><b>${m}</b> pregunta${m>1?'s':''} seleccionada${m>1?'s':''}${hasQ?' para «'+esc(cfg.q.trim())+'»':' (sin filtro)'}</p>
+      ${hasQ?`<div class="sel" tabindex="0" aria-label="Preguntas seleccionadas">${pool.slice(0,shown).map(q=>`<div><span class="mu">#${q.id}${q.origen==='reserva'?' (reserva)':''}</span> ${esc(q.enunciado.length>200?q.enunciado.slice(0,200)+'…':q.enunciado)}</div>`).join('')}${m>shown?`<div><button class="btn" id="more">Mostrar más (${m-shown} restantes)</button></div>`:''}</div>`:''}`
+      :'<p class="t-ko" style="margin:8px 0 0" role="alert">Ninguna pregunta coincide con ese texto. Prueba con menos palabras o activa la búsqueda en las opciones.</p>';
+    if($('#more'))$('#more').onclick=()=>{shown+=50;refresh()};
+  };
+  $('#qs').oninput=e=>{cfg.q=e.target.value;refresh(true)};
+  $('#qo').onchange=e=>{cfg.qo=e.target.checked;refresh(true)};
+  refresh(true);
+  $('#go').onclick=()=>{if(!poolOf(cfg).length)return;setN(nn.value);cfg.timer=document.querySelector('[name=tm][value="1"]').checked;tt();
     newExam(pickRandom(poolOf(cfg),cfg.n).map(q=>q.id),cfg)};
   if($('#resume'))$('#resume').onclick=()=>{E=saved;cfg={...E.cfg};startTimer();showExam()};
   if($('#discard'))$('#discard').onclick=()=>{store.del(KEY_EX);showConfig()};
