@@ -153,7 +153,7 @@ function showConfig(){
     const all=$('#all');all.textContent='Todas ('+m+')';all.dataset.n=m;all.disabled=!m;$('#go').disabled=!m;tt();
     $('#sres').innerHTML=m?`<p style="margin:8px 0 0"><b>${m}</b> pregunta${m>1?'s':''} seleccionada${m>1?'s':''}${hasQ?' para «'+esc(cfg.q.trim())+'»':' (sin filtro)'}</p>
       ${hasQ?`<div class="sel" tabindex="0" aria-label="Preguntas seleccionadas">${pool.slice(0,shown).map(q=>`<div><span class="mu">#${q.id}${q.origen==='reserva'?' (reserva)':''}</span> ${esc(q.enunciado.length>200?q.enunciado.slice(0,200)+'…':q.enunciado)}</div>`).join('')}${m>shown?`<div><button class="btn" id="more">Mostrar más (${m-shown} restantes)</button></div>`:''}</div>`:''}`
-      :'<p class="t-ko" style="margin:8px 0 0" role="alert">Ninguna pregunta coincide con ese texto. Prueba con menos palabras o activa la búsqueda en las opciones.</p>';
+      :'<p class="t-ko" style="margin:8px 0 0" role="alert">Ninguna pregunta coincide con ese texto. Prueba con menos palabras o activa la búsqueda en las opciones..</p>';
     if($('#more'))$('#more').onclick=()=>{shown+=50;refresh()};
   };
   $('#qs').oninput=e=>{cfg.q=e.target.value;refresh(true)};
