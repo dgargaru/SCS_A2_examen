@@ -81,12 +81,18 @@ function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor
 function pickRandom(pool,n){return shuffle(pool).slice(0,n)}
 const mmss=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=v=>String(v).padStart(2,'0');return (h?h+':':'')+p(m)+':'+p(x)};
 
-let cfg={n:90,reserva:true,timer:false,mpq:1,q:'',qo:true};
+let cfg={n:90,reserva:true,timer:false,mpq:1,q:'',qo:true,modo:'azar'};
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 BANK.forEach(q=>{q._e=norm(q.enunciado);q._s=norm(q.enunciado+' '+Object.values(q.opciones).join(' '))});
 function matches(q,c){const ts=norm(c.q||'').split(/\s+/).filter(Boolean);const h=c.qo?q._s:q._e;return ts.every(x=>h.includes(x))}
 let E=null,timerId=null,last=0,rf='todas';
 
+function buildIds(c){
+  const pool=poolOf(c),n=Math.min(c.n,pool.length);
+  if(c.modo==='orden')return pool.slice(0,n).map(q=>q.id);
+  if(c.modo==='mezcla')return shuffle(pool.slice(0,n)).map(q=>q.id);
+  return pickRandom(pool,n).map(q=>q.id);
+}
 function poolOf(c){return BANK.filter(q=>(c.reserva||q.origen==='principal')&&matches(q,c))}
 function newExam(ids,c){
   E={ids,ans:{},marks:{},cur:0,elapsed:0,limit:c.timer?Math.round(ids.length*c.mpq*60):0,done:false,cfg:{...c}};
@@ -124,6 +130,11 @@ function showConfig(){
     <label class="chk" style="margin-top:6px"><input type="checkbox" id="qo" ${cfg.qo?'checked':''}><span>Buscar también en las opciones de respuesta</span></label>
     <p class="mu sm" style="margin:4px 0 0">Varias palabras: deben aparecer todas. No distingue mayúsculas ni tildes. El examen se genera solo con las preguntas seleccionadas.</p>
     <div id="sres" aria-live="polite"></div></div>
+   <div class="field"><span class="lb">Selección de las preguntas</span>
+    <label class="chk"><input type="radio" name="md" value="azar" ${cfg.modo==='azar'?'checked':''}><span>Aleatoria: N preguntas al azar entre las seleccionadas</span></label>
+    <label class="chk"><input type="radio" name="md" value="orden" ${cfg.modo==='orden'?'checked':''}><span>Las N primeras, en el orden original del banco</span></label>
+    <label class="chk"><input type="radio" name="md" value="mezcla" ${cfg.modo==='mezcla'?'checked':''}><span>Las N primeras, presentadas en orden aleatorio</span></label>
+    <p class="mu sm" id="mi" style="margin:4px 0 0" aria-live="polite"></p></div>
    <div class="field"><label for="nn">Número de preguntas (1–<span id="mx">${max}</span>)</label>
     <div class="row"><input type="number" id="nn" min="1" max="${max}" value="${cfg.n}"><input type="range" id="nr" min="1" max="${max}" value="${cfg.n}" aria-label="Número de preguntas" style="flex:1;min-width:160px"></div>
     <div class="row" style="margin-top:8px">${[10,30,60,90].map(v=>`<button class="btn q" data-n="${v}">${v}</button>`).join('')}<button class="btn q" id="all" data-n="${max}">Todas (${max})</button></div></div>
@@ -138,7 +149,9 @@ function showConfig(){
    ${hist.length?`<div style="overflow-x:auto"><table><thead><tr><th>Fecha</th><th>Preguntas</th><th>Aciertos</th><th>Nota /60</th><th>Nota /10</th></tr></thead><tbody>${hist.slice().reverse().slice(0,30).map(h=>`<tr><td>${esc(h.fecha)}</td><td>${h.n}</td><td>${h.ok}</td><td><b>${fmt(h.nota)}</b></td><td>${fmt(h.nota/6)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mu sm" style="margin:0">Aún no has realizado ningún examen.</p>'}</div>`;
   const nn=$('#nn'),nr=$('#nr');
   const setN=v=>{v=parseInt(v,10);if(isNaN(v))return;cfg.n=Math.min(Math.max(1,v),+nn.max);nr.value=cfg.n;if(document.activeElement!==nn)nn.value=cfg.n;tt()};
-  const tt=()=>{const m=parseFloat($('#mq').value)||1;cfg.mpq=m;$('#tt').textContent=mmss(cfg.n*m*60)};
+  const tt=()=>{const m=parseFloat($('#mq').value)||1;cfg.mpq=m;$('#tt').textContent=mmss(cfg.n*m*60);
+    const ids=poolOf(cfg).slice(0,cfg.n).map(q=>q.id);
+    $('#mi').textContent=cfg.modo==='azar'||!ids.length?'':`Se usarán las ${ids.length} primeras preguntas del banco${cfg.q.trim()?' que coinciden con el filtro':''} (de la #${ids[0]} a la #${ids[ids.length-1]})${cfg.modo==='orden'?', sin alterar su orden.':', en orden aleatorio.'}`};
   nn.oninput=()=>setN(nn.value);nn.onblur=()=>{nn.value=cfg.n};nr.oninput=()=>{nn.value=nr.value;setN(nr.value)};
   document.querySelectorAll('.q').forEach(b=>b.onclick=()=>{nn.value=b.dataset.n;setN(b.dataset.n)});
   $('#rs').onchange=e=>{cfg.reserva=e.target.checked;showConfig()};
@@ -153,14 +166,15 @@ function showConfig(){
     const all=$('#all');all.textContent='Todas ('+m+')';all.dataset.n=m;all.disabled=!m;$('#go').disabled=!m;tt();
     $('#sres').innerHTML=m?`<p style="margin:8px 0 0"><b>${m}</b> pregunta${m>1?'s':''} seleccionada${m>1?'s':''}${hasQ?' para «'+esc(cfg.q.trim())+'»':' (sin filtro)'}</p>
       ${hasQ?`<div class="sel" tabindex="0" aria-label="Preguntas seleccionadas">${pool.slice(0,shown).map(q=>`<div><span class="mu">#${q.id}${q.origen==='reserva'?' (reserva)':''}</span> ${esc(q.enunciado.length>200?q.enunciado.slice(0,200)+'…':q.enunciado)}</div>`).join('')}${m>shown?`<div><button class="btn" id="more">Mostrar más (${m-shown} restantes)</button></div>`:''}</div>`:''}`
-      :'<p class="t-ko" style="margin:8px 0 0" role="alert">Ninguna pregunta coincide con ese texto. Prueba con menos palabras o activa la búsqueda en las opciones..</p>';
+      :'<p class="t-ko" style="margin:8px 0 0" role="alert">Ninguna pregunta coincide con ese texto. Prueba con menos palabras o activa la búsqueda en las opciones.</p>';
     if($('#more'))$('#more').onclick=()=>{shown+=50;refresh()};
   };
+  document.querySelectorAll('[name=md]').forEach(r=>r.onchange=()=>{if(r.checked){cfg.modo=r.value;tt()}});
   $('#qs').oninput=e=>{cfg.q=e.target.value;refresh(true)};
   $('#qo').onchange=e=>{cfg.qo=e.target.checked;refresh(true)};
   refresh(true);
   $('#go').onclick=()=>{if(!poolOf(cfg).length)return;setN(nn.value);cfg.timer=document.querySelector('[name=tm][value="1"]').checked;tt();
-    newExam(pickRandom(poolOf(cfg),cfg.n).map(q=>q.id),cfg)};
+    newExam(buildIds(cfg),cfg)};
   if($('#resume'))$('#resume').onclick=()=>{E=saved;cfg={...E.cfg};startTimer();showExam()};
   if($('#discard'))$('#discard').onclick=()=>{store.del(KEY_EX);showConfig()};
   if($('#clr'))$('#clr').onclick=()=>confirmDlg('¿Borrar todo el historial de exámenes?','Borrar',()=>{store.del(KEY_HI);showConfig()});
@@ -218,7 +232,7 @@ function showResults(auto){
   <h1>Resultados</h1>${auto?'<div class="banner" role="alert">Se agotó el tiempo: el examen se ha finalizado automáticamente.</div>':''}
   <div class="card"><div class="mu">Nota sobre 60</div><div class="big">${fmt(r.nota)}</div><div class="mu">Equivalente sobre 10: <b>${fmt(r.nota/6)}</b></div>
    <div class="stats"><div class="stat"><b>${r.ok}</b>Aciertos</div><div class="stat"><b>${r.ko}</b>Errores</div><div class="stat"><b>${r.bl}</b>En blanco</div><div class="stat"><b>${fmt(pct)} %</b>Porcentaje de aciertos</div><div class="stat"><b>${mmss(E.elapsed)}</b>Tiempo empleado</div><div class="stat"><b>${r.n}</b>Preguntas</div></div>
-   <div class="row"><button class="btn p" id="same">Repetir con las mismas preguntas</button><button class="btn p" id="newr">Nuevo examen aleatorio</button><button class="btn" id="fail" ${r.ko?'':'disabled'}>Practicar solo las falladas (${r.ko})</button><button class="btn" id="cfgb">Volver a configuración</button></div></div>
+   <div class="row"><button class="btn p" id="same">Repetir con las mismas preguntas</button>${E.cfg.modo==='orden'?'':'<button class="btn p" id="newr">Nuevo examen aleatorio</button>'}<button class="btn" id="fail" ${r.ko?'':'disabled'}>Practicar solo las falladas (${r.ko})</button><button class="btn" id="cfgb">Volver a configuración</button></div></div>
   <div class="card"><div class="top"><h2 style="margin:0">Revisión detallada</h2><div class="row" id="filters" role="group" aria-label="Filtro">${[['todas','Todas'],['falladas','Falladas'],['blanco','En blanco'],['marcadas','Marcadas']].map(([k,t])=>`<button class="btn" data-f="${k}" aria-pressed="${rf===k}" ${rf===k?'style="border-color:var(--pr);background:var(--prs)"':''}>${t}</button>`).join('')}</div></div><div id="rvl"></div></div>`;
   const list=()=>{
     const items=E.ids.map((id,i)=>({id,i,q:byId.get(id),a:E.ans[id]})).filter(x=>rf==='todas'||(rf==='falladas'&&x.a&&x.a!==x.q.correcta)||(rf==='blanco'&&!x.a)||(rf==='marcadas'&&E.marks[x.id]));
@@ -231,7 +245,7 @@ function showResults(auto){
   list();
   document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{rf=b.dataset.f;showResults()});
   $('#same').onclick=()=>newExam(E.ids.slice(),E.cfg);
-  $('#newr').onclick=()=>{const c={...E.cfg};c.n=Math.min(c.n,poolOf(c).length);cfg=c;newExam(pickRandom(poolOf(c),c.n).map(q=>q.id),c)};
+  if($('#newr'))$('#newr').onclick=()=>{const c={...E.cfg};c.n=Math.min(c.n,poolOf(c).length);cfg=c;newExam(buildIds(c),c)};
   $('#fail').onclick=()=>{const ids=E.ids.filter(id=>E.ans[id]&&E.ans[id]!==byId.get(id).correcta);const c={...E.cfg,n:ids.length};newExam(shuffle(ids),c)};
   $('#cfgb').onclick=()=>{cfg={...E.cfg};showConfig()};
   window.scrollTo(0,0);
