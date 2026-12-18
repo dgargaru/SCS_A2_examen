@@ -1,0 +1,51 @@
+Adjunto un PDF con el repertorio de preguntas del proceso selectivo del Servicio Canario de la Salud para Técnico/a Titulado/a Medio en Informática (Grupo A2). Cada pregunta tiene enunciado, cuatro opciones (A, B, C, D) y una línea "Respuesta Correcta: X". El PDF contiene unas 565 preguntas; la numeración se reinicia cuando empiezan las preguntas de reserva, así que no uses el número del PDF como identificador único: asigna tú un id propio y secuencial.
+
+OBJETIVO
+Crea una página web de un solo archivo HTML (HTML + CSS + JavaScript, sin dependencias externas ni backend) que permita generar y realizar exámenes tipo test aleatorios con las preguntas del PDF.
+
+PASO 1 – EXTRACCIÓN DE DATOS
+- Extrae TODAS las preguntas del PDF con un script (no las transcribas a mano), ignorando cabeceras, pies de página ("Página X de 141"), direcciones y la firma electrónica.
+- Conserva el texto íntegro de enunciados y opciones (incluidos saltos de línea y símbolos como <ol>, <li>, etc.; escápalos correctamente para que se muestren como texto y no se interpreten como HTML).
+- Genera un array JSON con la forma:
+  { id, enunciado, opciones: { A, B, C, D }, correcta: "A|B|C|D", origen: "principal" | "reserva" }
+- Valida que cada pregunta tenga 4 opciones y una respuesta correcta válida, y que el total coincida con el número de líneas "Respuesta Correcta" del PDF. Dime cuántas se extrajeron y avísame de cualquier pregunta con formato dudoso.
+- Incrusta el JSON dentro del propio HTML.
+
+PASO 2 – FUNCIONALIDAD
+1. Pantalla de configuración:
+   - Número de preguntas del examen elegido por el usuario (campo numérico con control deslizante; valor por defecto 90; mínimo 1; máximo = total de preguntas disponibles).
+   - Botones de acceso rápido (por ejemplo 10, 30, 60, 90).
+   - Opción de incluir o no las preguntas de reserva.
+   - Opción de cronómetro: sin límite o con cuenta atrás (por defecto, 1 minuto por pregunta, editable).
+   - Botón "Comenzar examen".
+2. Generación del examen:
+   - Selección aleatoria SIN repetición de N preguntas del banco (algoritmo Fisher-Yates).
+   - Orden aleatorio de las preguntas. Mantén el orden A-D de las opciones (no las barajes, porque algunas respuestas dicen "Todas las anteriores" o similares).
+3. Realización del examen:
+   - Mostrar una pregunta por pantalla, con navegación Anterior/Siguiente y un panel con la cuadrícula de preguntas numeradas (colores: respondida / sin responder / marcada para revisión).
+   - El usuario puede dejar preguntas en blanco, cambiar su respuesta, deseleccionarla y marcar preguntas para revisar.
+   - Barra de progreso y contador de respondidas.
+   - Botón "Finalizar examen" con confirmación que indique cuántas preguntas quedan sin contestar. Si el cronómetro llega a 0, finalizar automáticamente.
+4. Reglas de puntuación (IMPORTANTE, aplicar exactamente):
+   - Respuesta correcta: suma 1 punto.
+   - Respuesta incorrecta y pregunta no contestada: no restan ni se tienen en cuenta (0 puntos).
+   - Nota final sobre 60 = 60 × (respuestas correctas) / (número de preguntas del examen).
+   - Ejemplo de comprobación: con 90 preguntas y 63 aciertos, la nota es 42,00 sobre 60. Con 45 preguntas y 30 aciertos, es 40,00 sobre 60.
+   - Mostrar la nota con 2 decimales.
+5. Pantalla de resultados:
+   - Nota sobre 60, y también equivalente sobre 10, número de aciertos, errores y en blanco, porcentaje de aciertos y tiempo empleado.
+   - Revisión detallada de todas las preguntas: respuesta del usuario, respuesta correcta (resaltada en verde, la errónea elegida en rojo) y filtro para ver solo falladas, en blanco o marcadas.
+   - Botones: "Repetir examen con las mismas preguntas", "Nuevo examen aleatorio" y "Practicar solo las falladas".
+6. Extras deseables:
+   - Guardar el historial de exámenes (fecha, nº de preguntas, nota) en localStorage, envuelto en try/catch y con la página funcionando correctamente si el almacenamiento no está disponible; con opción de borrarlo.
+   - Guardar el progreso del examen en curso para poder retomarlo si se recarga la página.
+   - Modo claro/oscuro automático según el sistema.
+
+PASO 3 – DISEÑO
+- Interfaz limpia, sobria y profesional, en español, responsive (móvil y escritorio), con buena legibilidad y contraste y accesible por teclado (teclas A-D para responder, flechas para navegar).
+- Las opciones deben ser fáciles de pulsar en móvil.
+
+ENTREGA
+- Un único archivo .html listo para abrir en el navegador.
+- Antes de entregarlo, comprueba que la fórmula de la nota funciona con los ejemplos indicados y que el examen genera exactamente N preguntas distintas.
+- Al final, resume brevemente cuántas preguntas se cargaron y cualquier suposición que hayas hecho.
